@@ -4,6 +4,7 @@ using TaskManager.Core.Entities;
 using TaskManager.Core.Exceptions;
 using TaskManager.Core.Interfaces;
 using TaskManager.Infrastructure.Data;
+using TaskManager.Core.Enums;
 
 namespace TaskManager.Infrastructure.Services;
 
@@ -106,7 +107,7 @@ public class CommentService(AppDbContext context) : ICommentService
             .FirstOrDefaultAsync(c => c.TaskItemId == taskId && c.Id == commentId)
             ?? throw new AppException("This comment does not exist", 404);
 
-        if (comment.WriterId != userId && member.Role != Core.Enums.WorkspaceRole.Owner && member.Role != Core.Enums.WorkspaceRole.Manager)
+        if (comment.WriterId != userId && member.Role != WorkspaceRole.WorkspaceOwner && member.Role != WorkspaceRole.WorkspaceManager)
             throw new AppException("You can not delete this comment", 403);
 
         _context.Comments.Remove(comment);

@@ -1,4 +1,3 @@
-using Azure;
 using Microsoft.EntityFrameworkCore;
 using TaskManager.Core.DTOs;
 using TaskManager.Core.DTOs.Task;
@@ -6,6 +5,7 @@ using TaskManager.Core.Entities;
 using TaskManager.Core.Exceptions;
 using TaskManager.Core.Interfaces;
 using TaskManager.Infrastructure.Data;
+using TaskManager.Core.Enums;
 
 namespace TaskManager.Infrastructure.Services;
 
@@ -14,10 +14,25 @@ public class TaskItemService(AppDbContext context) : ITaskItemService
     private readonly AppDbContext _context = context;
     public async Task<PageResult<TaskItemDto>> GetAllTasksAsync(string userId, Guid workspaceId, Guid projectId, TaskQueryParamsDto queryDto)
     {
-        var member = await GetMemberAsync(userId, workspaceId)
+        var workspaceMember = await GetWorkspaceMemberAsync(userId, workspaceId)
             ?? throw new AppException("You are not a member of this workspace", 403);
 
+        var project = await GetProjectAsync(workspaceId, projectId)
+            ?? throw new AppException("Project doesn't exist", 404);
+
+        var projectMember = await GetProjectMemberAsync(userId, projectId);
+
+        var isWorkspaceManager = workspaceMember.Role == WorkspaceRole.WorkspaceOwner || workspaceMember.Role == WorkspaceRole.WorkspaceManager;
+
+        var isProjectManager = projectMember?.Role == ProjectRole.ProjectManager;
+
+        if (!isWorkspaceManager && projectMember == null)
+            throw new AppException("You are not a member of this project!", 403);
+
         var query = _context.TaskItems.Where(q => q.ProjectId == projectId);
+
+        if (!isWorkspaceManager && !isProjectManager)
+            query = query.Where(t => t.AssignedToId == userId);
 
         if (queryDto.Status != null)
             query = query.Where(q => q.Status == queryDto.Status);
@@ -66,12 +81,37 @@ public class TaskItemService(AppDbContext context) : ITaskItemService
 
     public async Task<TaskItemDto> GetTaskByIdAsync(string userId, Guid workspaceId, Guid projectId, Guid taskId)
     {
-        var member = await GetMemberAsync(userId, workspaceId)
-            ?? throw new AppException("You are not a member of this workspace", 403);
+        var workspaceMember = await GetWorkspaceMemberAsync(userId, workspaceId)
+           ?? throw new AppException("You are not a member of this workspace", 403);
 
-        var task = await _context.TaskItems
-            .FirstOrDefaultAsync(t => t.ProjectId == projectId && t.Id == taskId)
-            ?? throw new AppException("Task not found", 404);
+        var project = await GetProjectAsync(workspaceId, projectId)
+            ?? throw new AppException("Project doesn't exist", 404);
+
+        var projectMember = await GetProjectMemberAsync(userId, projectId);
+
+        var isWorkspaceManager = workspaceMember.Role == WorkspaceRole.WorkspaceOwner || workspaceMember.Role == WorkspaceRole.WorkspaceManager;
+
+        var isProjectManager = projectMember?.Role == ProjectRole.ProjectManager;
+
+        if (!isWorkspaceManager && projectMember == null)
+            throw new AppException("You are not a member of this project!", 403);
+
+        TaskItem task;
+
+        if (isWorkspaceManager || isProjectManager)
+        {
+            task = await GetTaskAsync(projectId, taskId)
+                ?? throw new AppException("Task does not exist", 404);
+        }
+        else
+        {
+            task = await _context.TaskItems
+                .FirstOrDefaultAsync(t =>
+                    t.Id == taskId &&
+                    t.AssignedToId == userId &&
+                    t.ProjectId == projectId)
+                ?? throw new AppException("Task does not exist", 404);
+        }
 
         return new TaskItemDto
         {
@@ -90,17 +130,28 @@ public class TaskItemService(AppDbContext context) : ITaskItemService
 
     public async Task<TaskItemDto> CreateTaskAsync(string userId, Guid workspaceId, Guid projectId, CreateTaskItemDto dto)
     {
-        var member = await GetMemberAsync(userId, workspaceId)
-            ?? throw new AppException("You are not a member of this workspace", 403);
+        var workspaceMember = await GetWorkspaceMemberAsync(userId, workspaceId)
+            ?? throw new AppException("You are not a member of this workspace!", 403);
 
-        if (member.Role != Core.Enums.WorkspaceRole.Owner && member.Role != Core.Enums.WorkspaceRole.Manager)
-            throw new AppException("You are not Authorized to create a task", 403);
+        var project = await GetProjectAsync(workspaceId, projectId)
+            ?? throw new AppException("Project not found!", 404);
 
-        if (dto.AssignedToId != null)
-        {
-            var assignedToTask = await GetMemberAsync(dto.AssignedToId, workspaceId)
-                ?? throw new AppException("No member with this Id was be found", 400);
-        }
+        var projectMember = await GetProjectMemberAsync(userId, projectId);
+
+        var isWorkspaceOwner = workspaceMember.Role == WorkspaceRole.WorkspaceOwner;
+
+        var isProjectManager = projectMember?.Role == ProjectRole.ProjectManager;
+
+        if (!isWorkspaceOwner && !isProjectManager)
+            throw new AppException("You are not Authorized to create a task!", 403);
+
+        if (string.IsNullOrWhiteSpace(dto.AssignedToId))
+            throw new AppException("No assignee was selected!", 400);
+
+        var assignedToTaskExist = await _context.ProjectMembers.AnyAsync(p => p.UserId == dto.AssignedToId && p.ProjectId == projectId);
+
+        if (!assignedToTaskExist)
+            throw new AppException("No member with this Id was found in Project!", 404);
 
         var newTask = new TaskItem
         {
@@ -133,14 +184,22 @@ public class TaskItemService(AppDbContext context) : ITaskItemService
 
     public async Task<TaskItemDto> UpdateTaskAsync(string userId, Guid workspaceId, Guid projectId, Guid taskId, UpdateTaskItemDto dto)
     {
-        var member = await GetMemberAsync(userId, workspaceId)
-            ?? throw new AppException("You are not a member of this workspace", 403);
+        var workspaceMember = await GetWorkspaceMemberAsync(userId, workspaceId)
+            ?? throw new AppException("You are not a member of this workspace!", 403);
 
-        if (member.Role != Core.Enums.WorkspaceRole.Owner && member.Role != Core.Enums.WorkspaceRole.Manager)
-            throw new AppException("You are not Authorized to Update a task", 403);
+        var project = await GetProjectAsync(workspaceId, projectId)
+            ?? throw new AppException("Project not found!", 404);
 
-        var task = await _context.TaskItems
-            .FirstOrDefaultAsync(t => t.Id == taskId)
+        var projectMember = await GetProjectMemberAsync(userId, projectId);
+
+        var isWorkspaceOwner = workspaceMember.Role == WorkspaceRole.WorkspaceOwner;
+
+        var isProjectManager = projectMember?.Role == ProjectRole.ProjectManager;
+
+        if (!isWorkspaceOwner && !isProjectManager)
+            throw new AppException("You are not Authorized to update a task!", 403);
+
+        var task = await GetTaskAsync(projectId, taskId)
             ?? throw new AppException("Task does not exist", 404);
 
         task.Title = dto.Title ?? task.Title;
@@ -148,7 +207,6 @@ public class TaskItemService(AppDbContext context) : ITaskItemService
         task.Deadline = dto.Deadline ?? task.Deadline;
         task.Priority = dto.Priority ?? task.Priority;
 
-        _context.TaskItems.Update(task);
         await _context.SaveChangesAsync();
 
         return new TaskItemDto
@@ -168,16 +226,28 @@ public class TaskItemService(AppDbContext context) : ITaskItemService
 
     public async Task<TaskItemDto> UpdateTaskStatusAsync(string userId, Guid workspaceId, Guid projectId, Guid taskId, UpdateTaskItemStatusDto dto)
     {
-        var member = await GetMemberAsync(userId, workspaceId)
-            ?? throw new AppException("You are not a member of this workspace", 403);
+        var workspaceMember = await GetWorkspaceMemberAsync(userId, workspaceId)
+            ?? throw new AppException("You are not a member of this workspace!", 403);
 
-        var task = await _context.TaskItems
-            .FirstOrDefaultAsync(t => t.Id == taskId)
+        var project = await GetProjectAsync(workspaceId, projectId)
+            ?? throw new AppException("Project not found!", 404);
+
+        var projectMember = await GetProjectMemberAsync(userId, projectId);
+
+        var isWorkspaceOwner = workspaceMember.Role == WorkspaceRole.WorkspaceOwner;
+
+        var isProjectManager = projectMember?.Role == ProjectRole.ProjectManager;
+
+        var isAssignedTo = await _context.TaskItems.AnyAsync(t => t.ProjectId == projectId && t.Id == taskId && t.AssignedToId == userId);
+
+        var task = await GetTaskAsync(projectId, taskId)
             ?? throw new AppException("Task does not exist", 404);
+
+        if (!isWorkspaceOwner && !isProjectManager && !isAssignedTo)
+            throw new AppException("You are not Authorized to update a task status!", 403);
 
         task.Status = dto.Status;
 
-        _context.TaskItems.Update(task);
         await _context.SaveChangesAsync();
 
         return new TaskItemDto
@@ -197,23 +267,49 @@ public class TaskItemService(AppDbContext context) : ITaskItemService
 
     public async Task RemoveTaskAsync(string userId, Guid workspaceId, Guid projectId, Guid taskId)
     {
-        var member = await GetMemberAsync(userId, workspaceId)
-            ?? throw new AppException("You are not a member of this workspace", 403);
+        var workspaceMember = await GetWorkspaceMemberAsync(userId, workspaceId)
+             ?? throw new AppException("You are not a member of this workspace!", 403);
 
-        if (member.Role != Core.Enums.WorkspaceRole.Owner && member.Role != Core.Enums.WorkspaceRole.Manager)
-            throw new AppException("You are not Authorized to Delete a task", 403);
+        var project = await GetProjectAsync(workspaceId, projectId)
+            ?? throw new AppException("Project not found!", 404);
 
-        var task = await _context.TaskItems
-            .FirstOrDefaultAsync(t => t.Id == taskId)
+        var projectMember = await GetProjectMemberAsync(userId, projectId);
+
+        var isWorkspaceOwner = workspaceMember.Role == WorkspaceRole.WorkspaceOwner;
+
+        var isProjectManager = projectMember?.Role == ProjectRole.ProjectManager;
+
+        var task = await GetTaskAsync(projectId, taskId)
             ?? throw new AppException("Task does not exist", 404);
+
+        if (!isWorkspaceOwner && !isProjectManager)
+            throw new AppException("You are not Authorized to delete a task!", 403);
 
         _context.TaskItems.Remove(task);
         await _context.SaveChangesAsync();
     }
 
-    private async Task<WorkspaceMember?> GetMemberAsync(string userId, Guid workspaceId)
+    private async Task<WorkspaceMember?> GetWorkspaceMemberAsync(string userId, Guid workspaceId)
     {
         return await _context.WorkspaceMembers
         .FirstOrDefaultAsync(wm => wm.UserId == userId && wm.WorkspaceId == workspaceId);
+    }
+
+    private async Task<ProjectMember?> GetProjectMemberAsync(string userId, Guid projectId)
+    {
+        return await _context.ProjectMembers
+            .FirstOrDefaultAsync(p => p.UserId == userId && p.ProjectId == projectId);
+    }
+
+    private async Task<Project?> GetProjectAsync(Guid workspaceId, Guid projectId)
+    {
+        return await _context.Projects
+            .FirstOrDefaultAsync(p => p.WorkspaceId == workspaceId && p.Id == projectId);
+    }
+
+    private async Task<TaskItem?> GetTaskAsync(Guid projectId, Guid taskId)
+    {
+        return await _context.TaskItems
+            .FirstOrDefaultAsync(t => t.Id == taskId && t.ProjectId == projectId);
     }
 }

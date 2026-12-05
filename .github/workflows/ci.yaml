@@ -13,6 +13,7 @@ permissions:
   contents: read
 
 jobs:
+
   build:
     # GitHub creates a temporary Ubuntu machine
     runs-on: ubuntu-latest

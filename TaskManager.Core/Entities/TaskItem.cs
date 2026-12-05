@@ -14,8 +14,8 @@ public class TaskItem
 
     public string CreatorId { get; set; } = null!;
     public AppUser TaskCreator { get; set; } = null!;
-    public string? AssignedToId { get; set; }
-    public AppUser? AssignedTo { get; set; } = null!;
+    public string AssignedToId { get; set; } = null!;
+    public AppUser AssignedTo { get; set; } = null!;
     public Guid ProjectId { get; set; }
     public Project Project { get; set; } = null!;
     public ICollection<Comment> Comments { get; set; } = [];

@@ -61,7 +61,7 @@ public class WorkspaceService(AppDbContext context) : IWorkspaceService
         {
             UserId = userId,
             WorkspaceId = workspace.Id,
-            Role = WorkspaceRole.Owner
+            Role = WorkspaceRole.WorkspaceOwner
         };
 
         _context.Workspaces.Add(workspace);
@@ -84,7 +84,7 @@ public class WorkspaceService(AppDbContext context) : IWorkspaceService
         .Include(w => w.Workspace)
         .FirstOrDefaultAsync(wm => wm.WorkspaceId == workspaceId &&
             wm.UserId == userId &&
-            (wm.Role == WorkspaceRole.Owner || wm.Role == WorkspaceRole.Manager))
+            (wm.Role == WorkspaceRole.WorkspaceOwner || wm.Role == WorkspaceRole.WorkspaceManager))
             ?? throw new AppException("Workspace Not Found", 404);
 
         member.Workspace.Name = dto.Name ?? member.Workspace.Name;

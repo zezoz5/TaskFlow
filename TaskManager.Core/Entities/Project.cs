@@ -12,5 +12,6 @@ public class Project
 
     public Guid WorkspaceId { get; set; }
     public Workspace Workspace { get; set; } = null!;
+    public ICollection<ProjectMember>? ProjectMembers { get; set; }
     public ICollection<TaskItem> Tasks { get; set; } = [];
 }

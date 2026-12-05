@@ -16,6 +16,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<Workspace> Workspaces { get; set; }
     public DbSet<Project> Projects { get; set; }
     public DbSet<TaskItem> TaskItems { get; set; }
-    public DbSet<WorkspaceMember> WorkspaceMembers { get; set; }
     public DbSet<Comment> Comments { get; set; }
+    public DbSet<WorkspaceMember> WorkspaceMembers { get; set; }
+    public DbSet<ProjectMember> ProjectMembers { get; set; }
 }

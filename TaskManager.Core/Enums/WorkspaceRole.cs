@@ -1,3 +1,3 @@
 namespace TaskManager.Core.Enums;
 
-public enum WorkspaceRole { Owner, Manager, Member }
+public enum WorkspaceRole { WorkspaceOwner, WorkspaceManager, Member }

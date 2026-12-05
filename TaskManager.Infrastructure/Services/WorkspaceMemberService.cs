@@ -40,7 +40,7 @@ public class WorkspaceMemberService(AppDbContext context, UserManager<AppUser> u
             .FirstOrDefaultAsync(m => m.UserId == userId && m.WorkspaceId == workspaceId)
             ?? throw new AppException("User not found", 404);
 
-        if (requester.Role != WorkspaceRole.Owner && requester.Role != WorkspaceRole.Manager)
+        if (requester.Role != WorkspaceRole.WorkspaceOwner && requester.Role != WorkspaceRole.WorkspaceManager)
             throw new AppException("You don't have permission to invite members", 403);
 
         var invitedUser = await _user.FindByEmailAsync(dto.Email)
@@ -78,7 +78,7 @@ public class WorkspaceMemberService(AppDbContext context, UserManager<AppUser> u
             .FirstOrDefaultAsync(r => r.UserId == userId && r.WorkspaceId == workspaceId)
             ?? throw new AppException("User not found", 404);
 
-        if (requester.Role != WorkspaceRole.Owner)
+        if (requester.Role != WorkspaceRole.WorkspaceOwner)
             throw new AppException("You don't have permission to Promote", 403);
 
         var targetUser = await _context.WorkspaceMembers.Include(wm => wm.AppUser)
@@ -88,7 +88,7 @@ public class WorkspaceMemberService(AppDbContext context, UserManager<AppUser> u
         if (targetUser.Role != WorkspaceRole.Member)
             throw new AppException("Can't promote this member", 400);
 
-        targetUser.Role = WorkspaceRole.Manager;
+        targetUser.Role = WorkspaceRole.WorkspaceManager;
 
         _context.WorkspaceMembers.Update(targetUser);
         await _context.SaveChangesAsync();
@@ -113,7 +113,7 @@ public class WorkspaceMemberService(AppDbContext context, UserManager<AppUser> u
             .FirstOrDefaultAsync(t => t.UserId == targetUserId && t.WorkspaceId == workspaceId)
             ?? throw new AppException("User doesn't exist in this workspace", 404);
 
-        if (requester.Role == WorkspaceRole.Owner && targetUser.Role != WorkspaceRole.Owner || requester.Role == WorkspaceRole.Manager && targetUser.Role == WorkspaceRole.Member)
+        if (requester.Role == WorkspaceRole.WorkspaceOwner && targetUser.Role != WorkspaceRole.WorkspaceOwner || requester.Role == WorkspaceRole.WorkspaceManager && targetUser.Role == WorkspaceRole.Member)
         {
             _context.Remove(targetUser);
             await _context.SaveChangesAsync();

@@ -11,6 +11,7 @@ public class TaskItem
     public TaskItemPriority Priority { get; set; } = TaskItemPriority.Low;
     public DateTime? Deadline { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public bool IsDeleted { get; set; } = false;
 
     public string CreatorId { get; set; } = null!;
     public AppUser TaskCreator { get; set; } = null!;

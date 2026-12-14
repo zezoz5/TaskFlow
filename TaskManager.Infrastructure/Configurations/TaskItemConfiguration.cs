@@ -10,6 +10,8 @@ public class TaskItemConfiguration : IEntityTypeConfiguration<TaskItem>
     {
         builder.HasKey(x => x.Id);
 
+        builder.HasQueryFilter(x => !x.IsDeleted);
+
         builder.Property(x => x.Title)
             .HasMaxLength(100)
             .IsRequired();
@@ -31,7 +33,7 @@ public class TaskItemConfiguration : IEntityTypeConfiguration<TaskItem>
         builder.HasOne(x => x.AssignedTo)
             .WithMany(x => x.AssignedTasks)
             .HasForeignKey(x => x.AssignedToId)
-            .OnDelete(DeleteBehavior.SetNull);
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasMany(x => x.Comments)
             .WithOne(x => x.TaskItem)

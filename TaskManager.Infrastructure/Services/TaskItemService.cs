@@ -285,7 +285,33 @@ public class TaskItemService(AppDbContext context) : ITaskItemService
         if (!isWorkspaceOwner && !isProjectManager)
             throw new AppException("You are not Authorized to delete a task!", 403);
 
-        _context.TaskItems.Remove(task);
+        task.IsDeleted = true;
+        await _context.SaveChangesAsync();
+    }
+
+    public async Task RestoreTaskAsync(string userId, Guid workspaceId, Guid projectId, Guid taskId)
+    {
+        var workspaceMember = await GetWorkspaceMemberAsync(userId, workspaceId)
+             ?? throw new AppException("You are not a member of this workspace!", 403);
+
+        var project = await GetProjectAsync(workspaceId, projectId)
+            ?? throw new AppException("Project not found!", 404);
+
+        var projectMember = await GetProjectMemberAsync(userId, projectId);
+
+        var isWorkspaceOwner = workspaceMember.Role == WorkspaceRole.WorkspaceOwner;
+
+        var isProjectManager = projectMember?.Role == ProjectRole.ProjectManager;
+
+        var task = await _context.TaskItems
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(t => t.Id == taskId && t.ProjectId == projectId && t.IsDeleted)
+            ?? throw new AppException("Deleted task does not exist", 404);
+
+        if (!isWorkspaceOwner && !isProjectManager)
+            throw new AppException("You are not Authorized to restore a task!", 403);
+
+        task.IsDeleted = false;
         await _context.SaveChangesAsync();
     }
 
